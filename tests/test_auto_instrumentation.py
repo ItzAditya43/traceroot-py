@@ -737,6 +737,54 @@ def test_bedrock_missing_warns_and_skips(mock_installed, caplog):
 
 
 # =============================================================================
+# Ollama integration
+# =============================================================================
+
+
+def test_ollama_integration_enum_value():
+    assert Integration.OLLAMA == "ollama"
+
+
+@patch("traceroot.instrumentation.registry._is_package_installed")
+def test_ollama_integration_uses_ollama_instrumentor(mock_installed):
+    mock_installed.return_value = True
+    mock_instrumentor = MagicMock()
+    mock_cls = MagicMock(return_value=mock_instrumentor)
+    mock_module = MagicMock()
+    mock_module.OllamaInstrumentor = mock_cls
+
+    provider = TracerProvider()
+
+    with patch("importlib.import_module", return_value=mock_module) as mock_import:
+        result = initialize_integrations(
+            tracer_provider=provider,
+            integrations=[Integration.OLLAMA],
+        )
+
+    assert result == [Integration.OLLAMA]
+    mock_import.assert_called_once_with("openinference.instrumentation.ollama")
+    mock_instrumentor.instrument.assert_called_once_with(tracer_provider=provider)
+
+
+@patch("traceroot.instrumentation.registry._is_package_installed")
+def test_ollama_missing_warns_and_skips(mock_installed, caplog):
+    import logging
+
+    mock_installed.return_value = False
+
+    provider = TracerProvider()
+    with caplog.at_level(logging.WARNING, logger="traceroot.instrumentation.registry"):
+        result = initialize_integrations(
+            tracer_provider=provider,
+            integrations=[Integration.OLLAMA],
+        )
+
+    assert result == []
+    assert "skipping" in caplog.text
+    assert "pip install ollama" in caplog.text
+
+
+# =============================================================================
 # Microsoft Agent Framework integration
 # =============================================================================
 
